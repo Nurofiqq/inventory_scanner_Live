@@ -1,1 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventory Scanner Live</title>
 
+<style>
+*{box-sizing:border-box}
+body{
+  font-family:Arial,sans-serif;
+  background:#f1f5f9;
+  margin:0;padding:20px;color:#1e293b
+}
+.container{
+  max-width:520px;margin:auto;
+  background:white;padding:22px;
+  border-radius:16px;
+  box-shadow:0 4px 18px #0001
+}
+h2{color:#1d4ed8;margin-top:0}
+video{
+  width:100%;background:#111;
+  border-radius:12px;min-height:220px;
+  object-fit:cover
+}
+button{
+  width:100%;padding:15px;
+  border:0;border-radius:10px;
+  font-size:16px;font-weight:bold;
+  margin-top:12px;cursor:pointer
+}
+.start{background:#2563eb;color:white}
+.stop{background:#dc2626;color:white}
+.copy{background:#e2e8f0;color:#1e293b}
+input{
+  width:100%;padding:14px;
+  font-size:17px;border:1px solid #cbd5e1;
+  border-radius:9px;margin-top:8px
+}
+.result{
+  background:#eff6ff;padding:15px;
+  border-radius:10px;margin-top:15px;
+  overflow-wrap:anywhere
+}
+.status{font-size:14px;color:#64748b;margin:12px 0}
+.hidden{display:none}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h2>📦 Inventory Scanner Live</h2>
+<p>Pemindai barcode menggunakan kamera HP Android.</p>
+
+<div class="status" id="status">
+Scanner belum diaktifkan.
+</div>
+
+<video id="video" muted playsinline></video>
+
+<button class="start" id="start">
+📷 MULAI SCAN BARCODE
+</button>
+
+<button class="stop" id="stop">
+BERHENTI SCAN
+</button>
+
+<div class="result">
+<strong>Hasil Scan</strong>
+<input id="barcode" placeholder="Barcode akan muncul di sini..." readonly>
+<p id="info">Belum ada barcode yang dipindai.</p>
+</div>
+
+<button class="copy" id="copy">
+SALIN KODE BARCODE
+</button>
+
+<button class="copy" id="clear">
+BERSIHKAN
+</button>
+
+</div>
+
+<script type="module">
+import {
+  BrowserMultiFormatReader
+} from "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm";
+
+const video = document.getElementById("video");
+const statusEl = document.getElementById("status");
+const barcodeEl = document.getElementById("barcode");
+const infoEl = document.getElementById("info");
+
+const reader = new BrowserMultiFormatReader();
+
+let controls = null;
+let lastCode = "";
+let lastTime = 0;
+
+async function startScanner(){
+  try {
+    if (!navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
+      throw new Error("Browser tidak mendukung akses kamera atau halaman belum HTTPS.");
+    }
+
+    document.getElementById("start").disabled = true;
+    statusEl.textContent = "Meminta akses kamera...";
+
+    controls = await reader.decodeFromConstraints(
+      {
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" }
+        }
+      },
+      video,
+      (result, error) => {
+        if (result) {
+          const code = result.getText();
+          const now = Date.now();
+
+          if (code && (code !== lastCode || now-lastTime > 2000)) {
+            lastCode = code;
+            lastTime = now;
+
+            barcodeEl.value = code;
+            infoEl.textContent =
+              "Barcode berhasil dibaca. Kode: " + code;
+
+            statusEl.textContent = "Barcode berhasil dipindai.";
+          }
+        }
+      }
+    );
+
+    statusEl.textContent =
+      "Kamera aktif. Arahkan barcode ke kamera belakang HP.";
+
+  } catch(error) {
+    console.error(error);
+    statusEl.textContent =
+      "Gagal membuka kamera: " + error.message;
+
+    document.getElementById("start").disabled = false;
+  }
+}
+
+function stopScanner(){
+  if(controls){
+    controls.stop();
+    controls = null;
+  }
+
+  if(video.srcObject){
+    video.srcObject.getTracks().forEach(track=>track.stop());
+    video.srcObject = null;
+  }
+
+  statusEl.textContent = "Scanner dihentikan.";
+  document.getElementById("start").disabled = false;
+}
+
+document.getElementById("start")
+.addEventListener("click",startScanner);
+
+document.getElementById("stop")
+.addEventListener("click",stopScanner);
+
+document.getElementById("copy")
+.addEventListener("click",async()=>{
+  if(!barcodeEl.value){
+    alert("Belum ada barcode.");
+    return;
+  }
+
+  await navigator.clipboard.writeText(barcodeEl.value);
+  alert("Barcode berhasil disalin.");
+});
+
+document.getElementById("clear")
+.addEventListener("click",()=>{
+  barcodeEl.value = "";
+  infoEl.textContent = "Belum ada barcode yang dipindai.";
+  lastCode = "";
+});
+
+window.addEventListener("pagehide",stopScanner);
+</script>
+</body>
+</html>
